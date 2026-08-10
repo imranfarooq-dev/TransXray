@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+*.pyc
+
+.ipynb_checkpoints/
+
+.DS_Store
+
+# Model weights
+models/*.pth
+models/*.pt
+models/*.ckpt
+
+# Dataset
+data/chest_xray/
+
+# Environment
+.env
