@@ -1,0 +1,123 @@
+"""Streamlit rendering for the TransXray UI (FR-1, FR-4, FR-5, FR-6)."""
+import base64
+import io
+import os
+
+import pandas as pd
+import requests
+import streamlit as st
+
+from src.disclaimer_manager import BANNER_TEXT, DISCLAIMER_TEXT, DisclaimerManager
+
+API_URL = os.environ.get("TRANSXRAY_API_URL", "http://127.0.0.1:8000")
+REQUEST_TIMEOUT_S = 30
+METRIC_LABELS = {
+    "accuracy": "Accuracy", "auc_roc": "AUC-ROC", "f1": "F1-score",
+    "sensitivity": "Sensitivity", "specificity": "Specificity",
+}
+
+
+class WebApp:
+    title = "TransXray"
+
+    def __init__(self, metrics):
+        self.metrics = metrics
+        self.disclaimer = DisclaimerManager(st.session_state)
+
+    def run(self):
+        st.set_page_config(page_title=self.title, layout="wide")
+        st.title(self.title)
+        st.caption("Chest X-ray classification with ResNet50, ViT-B/16 and Swin-T")
+        st.warning(BANNER_TEXT)
+
+        classify_tab, metrics_tab = st.tabs(["Classify", "Performance Metrics"])
+        with classify_tab:
+            if self.disclaimer.is_acknowledged():
+                self.render_upload_panel()
+            else:
+                self.render_disclaimer()
+        with metrics_tab:
+            self.render_metrics_tab(self.metrics)
+
+    def render_disclaimer(self):
+        st.subheader("Research disclaimer")
+        st.write(DISCLAIMER_TEXT)
+        if st.button("I Acknowledge", type="primary"):
+            self.disclaimer.acknowledge()
+            st.rerun()
+
+    def render_upload_panel(self):
+        upload = st.file_uploader(
+            "Upload a frontal chest X-ray (JPEG/PNG, max 10 MB)", type=["png", "jpg", "jpeg"]
+        )
+        if upload is None:
+            st.session_state.pop("results", None)
+            return
+
+        left, _ = st.columns([1, 2])
+        left.image(upload, caption=f"Uploaded image: {upload.name}", width=400)
+
+        if st.button("Classify", type="primary"):
+            with st.spinner("Running ResNet50, ViT-B/16 and Swin-T..."):
+                st.session_state["results"] = self.classify(upload)
+
+        results = st.session_state.get("results")
+        if results:
+            self.render_results_panel(results)
+
+    @staticmethod
+    def classify(upload):
+        try:
+            response = requests.post(
+                f"{API_URL}/predict",
+                files={"file": (upload.name, upload.getvalue(), upload.type)},
+                timeout=REQUEST_TIMEOUT_S,
+            )
+        except requests.Timeout:
+            st.error("Inference timed out after 30 seconds.")
+            return None
+        except requests.ConnectionError:
+            st.error(f"Inference server is not reachable at {API_URL}. Start it with: uvicorn app.main:app")
+            return None
+
+        if response.status_code != 200:
+            st.error(response.json().get("detail", "Classification failed."))
+            return None
+        st.toast("Classification complete")
+        return response.json()["results"]
+
+    @staticmethod
+    def render_results_panel(results):
+        st.info(BANNER_TEXT)
+        for column, result in zip(st.columns(len(results)), results):
+            with column:
+                st.markdown(f"**{result['model']}**")
+                if "error" in result:
+                    st.error("Result unavailable")
+                    st.caption(result["error"])
+                    continue
+
+                color = "green" if result["label"] == "Normal" else "red"
+                st.markdown(f"Prediction: :{color}[**{result['label']}**]")
+                st.markdown(f"Confidence: {result['confidence']:.1%}")
+                st.markdown(f"Inference time: {result['inference_ms']:.0f} ms")
+                if result.get("heatmap_png"):
+                    st.image(
+                        io.BytesIO(base64.b64decode(result["heatmap_png"])),
+                        caption=f"{result['method']} heatmap for {result['model']}: red areas influenced "
+                                f"the '{result['label']}' prediction most",
+                        width="stretch",
+                    )
+                else:
+                    st.warning(result.get("heatmap_error", "Heatmap unavailable."))
+
+    @staticmethod
+    def render_metrics_tab(metrics):
+        if not metrics:
+            st.error("Metrics unavailable. Run evaluation pipeline first.")
+            return
+        st.subheader("Test-set performance")
+        st.caption("ResNet50 is the CNN baseline; ViT-B/16 and Swin-T are the transformer models.")
+        table = pd.DataFrame(metrics).T.rename(columns=METRIC_LABELS)[list(METRIC_LABELS.values())]
+        st.dataframe(table.style.format("{:.3f}"), width="stretch")
+        st.bar_chart(table.T, stack=False, height=380)

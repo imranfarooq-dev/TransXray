@@ -1,9 +1,22 @@
-torch
-torchvision
-timm
+torch>=2.2
+torchvision>=0.17
+timm>=0.9
 numpy
-pillow
+pillow>=9.0
 matplotlib
-scikit-learn
 pandas
+scikit-learn>=1.3
+fastapi>=0.110
+uvicorn>=0.27
+python-multipart
+streamlit>=1.35
+requests
 jupyter
+
+# dev / tooling
+pytest
+pytest-cov
+flake8
+httpx
+kaggle
+six  # imported by kaggle but missing from its declared dependencies

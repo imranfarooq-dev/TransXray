@@ -1,0 +1,13 @@
+{
+  "id": "imranfarooqdev/transxray-training",
+  "title": "TransXray Training",
+  "code_file": "train.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": ["paultimothymooney/chest-xray-pneumonia"],
+  "competition_sources": [],
+  "kernel_sources": []
+}

@@ -1,18 +1,20 @@
 .venv/
 __pycache__/
 *.pyc
-
 .ipynb_checkpoints/
-
 .DS_Store
+.env
 
-# Model weights
+# test / coverage output
+.pytest_cache/
+.coverage
+htmlcov/
+
+# trained weights are large; keep them out of git
 models/*.pth
 models/*.pt
 models/*.ckpt
 
-# Dataset
+# datasets and downloaded kernel output
 data/chest_xray/
-
-# Environment
-.env
+kaggle/output/
