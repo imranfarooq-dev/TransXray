@@ -1,0 +1,30 @@
+services:
+  api:
+    build: .
+    image: transxray
+    volumes:
+      - ./models:/app/models:ro
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+
+  ui:
+    image: transxray
+    command: ["streamlit", "run", "app/streamlit_app.py"]
+    environment:
+      TRANSXRAY_API_URL: http://api:8000
+      # config.toml binds to 127.0.0.1 for local runs; inside the container it has to listen on all interfaces.
+      STREAMLIT_SERVER_ADDRESS: 0.0.0.0
+      STREAMLIT_SERVER_HEADLESS: "true"
+    volumes:
+      - ./data:/app/data:ro
+    ports:
+      - "127.0.0.1:8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy

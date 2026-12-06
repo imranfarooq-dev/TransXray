@@ -1,0 +1,15 @@
+.git
+.gitignore
+.venv
+**/__pycache__
+.pytest_cache
+.coverage
+htmlcov
+models
+data
+sample
+tests
+kaggle
+*.md
+Dockerfile
+compose.yaml

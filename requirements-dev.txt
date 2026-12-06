@@ -1,0 +1,9 @@
+-r requirements.txt
+
+pytest
+pytest-cov
+flake8
+httpx
+jupyter
+kaggle
+six  # imported by kaggle but missing from its declared dependencies

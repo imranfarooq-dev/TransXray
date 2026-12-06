@@ -9,14 +9,5 @@ scikit-learn>=1.3
 fastapi>=0.110
 uvicorn>=0.27
 python-multipart
-streamlit>=1.35
+streamlit>=1.40
 requests
-jupyter
-
-# dev / tooling
-pytest
-pytest-cov
-flake8
-httpx
-kaggle
-six  # imported by kaggle but missing from its declared dependencies

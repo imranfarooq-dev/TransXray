@@ -25,8 +25,10 @@ Python 3.10 or 3.11 recommended.
 ```
 python -m venv .venv
 .venv\Scripts\activate          # Linux/macOS: source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt     # app + tests, linting, Kaggle CLI
 ```
+
+`requirements.txt` alone is enough to run the app; the Docker image uses only that.
 
 ## Training (Kaggle GPU)
 
@@ -53,6 +55,20 @@ streamlit run app/streamlit_app.py
 ```
 
 Then open http://localhost:8501.
+
+## Running with Docker
+
+Needs Docker Desktop (or Docker Engine with the compose plugin). Put the trained weights in `models/`
+and `metrics.json` in `data/` first; both folders are mounted read-only, so retraining doesn't need a rebuild.
+
+```
+docker compose up --build
+```
+
+Open http://localhost:8501. The API is also reachable at http://localhost:8000/docs.
+Both ports are bound to localhost only. Stop with `Ctrl+C`, or `docker compose down`.
+
+The image uses CPU-only PyTorch (about 1.5 GB instead of 5+ GB with CUDA).
 
 ## Explainability
 
