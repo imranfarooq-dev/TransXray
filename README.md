@@ -19,6 +19,29 @@ sample/                  70 test-set X-rays for trying the app
 tests/                   pytest suite
 ```
 
+## Architecture
+
+```mermaid
+flowchart LR
+    U[User] -->|upload PNG/JPEG, max 10 MB| UI[Streamlit UI<br/>src/web_app.py]
+    UI -->|POST /predict| API[FastAPI<br/>app/main.py]
+    API --> IP[ImageProcessor<br/>validate, resize 224, normalise]
+    IP --> R[ResNet50]
+    IP --> V[ViT-B/16]
+    IP --> S[Swin-T]
+    R --> G1[Grad-CAM]
+    V --> AR[Attention rollout]
+    S --> G2[Grad-CAM]
+    G1 & AR & G2 -->|label, confidence, heatmap PNG| API
+    API -->|JSON| UI
+    M[(data/metrics.json)] --> UI
+```
+
+The API loads all three models once at start-up. Each request runs every model on the same
+preprocessed tensor. A model whose weights are missing returns an error entry, and a failed
+heatmap is reported on its own, so neither fails the whole request. The UI shows the three
+results side by side with the disclaimer, and a second tab shows the test-set metrics.
+
 ## Setup
 
 Python 3.10 or 3.11 recommended.
