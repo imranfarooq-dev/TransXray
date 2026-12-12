@@ -1,11 +1,15 @@
 """Fine-tune ResNet50, ViT-B/16 and Swin-T on the Kaggle chest X-ray pneumonia dataset.
 
 Runs as a Kaggle kernel on a GPU. Everything it produces goes to /kaggle/working:
-the three state_dicts, metrics.json, predictions.json (test-set probabilities for
-ROC curves in the report) and history.json (per-epoch losses plus run info).
+the three state_dicts, thresholds.json (decision cut-off per model, chosen on the
+validation split), metrics.json (test-set metrics at that cut-off),
+metrics_at_0.5.json (the same at the default 0.5, for comparison), predictions.json
+(test-set probabilities for ROC curves in the report) and history.json (per-epoch
+losses plus run info).
 """
 import json
 import math
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -16,7 +20,7 @@ import torch
 import torch.nn as nn
 from PIL import Image
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, log_loss, roc_auc_score
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import StratifiedGroupKFold
 from torch.utils.data import DataLoader, Dataset
 from torchvision import transforms as T
 
@@ -24,6 +28,7 @@ SEED = 42
 IMG_SIZE = 224
 BATCH_SIZE = 32
 EPOCHS = 10
+LABEL_SMOOTHING = 0.1
 INPUT_DIR = Path("/kaggle/input")
 OUT_DIR = Path("/kaggle/working")
 MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
@@ -54,6 +59,16 @@ def list_split(root, split):
         paths += files
         labels += [label] * len(files)
     return paths, np.array(labels)
+
+
+def patient_id(path):
+    # person1000_bacteria_2931.jpeg -> person1000; IM-0115-0001.jpeg and
+    # IM-0011-0001-0002.jpeg -> IM-0115, IM-0011; NORMAL2-IM-1427-0001.jpeg -> NORMAL2-IM-1427
+    name = path.stem
+    if name.startswith("person"):
+        return name.split("_")[0]
+    match = re.match(r"(.*?IM-\d+)", name)
+    return match.group(1) if match else name
 
 
 def load_image(path):
@@ -113,9 +128,24 @@ def compute_metrics(y_true, y_prob, threshold=0.5):
     }
 
 
+def choose_threshold(y_true, y_prob):
+    """Cut-off that maximises Youden's J (sensitivity + specificity - 1) on validation.
+
+    Candidates are the midpoints between neighbouring scores. When several are equally
+    good (common when validation is nearly separable), take the middle of that range
+    rather than sitting right on the edge of one class.
+    """
+    scores = np.unique(y_prob)
+    candidates = (scores[:-1] + scores[1:]) / 2 if len(scores) > 1 else np.array([0.5])
+    pos, neg = y_prob[y_true == 1], y_prob[y_true == 0]
+    j = np.array([(pos >= t).mean() + (neg < t).mean() - 1 for t in candidates])
+    best = candidates[np.isclose(j, j.max())]
+    return round(float((best.min() + best.max()) / 2), 4)
+
+
 def train_model(arch, lr, train_loader, val_loader, class_weights, device):
     model = timm.create_model(arch, pretrained=True, num_classes=2).to(device)
-    criterion = nn.CrossEntropyLoss(weight=class_weights.to(device))
+    criterion = nn.CrossEntropyLoss(weight=class_weights.to(device), label_smoothing=LABEL_SMOOTHING)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.05)
     scheduler = torch.optim.lr_scheduler.OneCycleLR(
         optimizer, max_lr=lr, total_steps=EPOCHS * len(train_loader), pct_start=0.1
@@ -174,12 +204,14 @@ def main():
     val_paths, val_y = list_split(root, "val")
     test_paths, test_y = list_split(root, "test")
 
-    # The official val split is only 16 images, too few to pick checkpoints on.
-    # Merge it into train and hold out a stratified 10% instead. Test stays untouched.
+    # The official val split is only 16 images, too few to pick checkpoints or a cut-off on.
+    # Merge it into train and hold out about 10% instead, grouped by patient: many patients
+    # have several X-rays, and letting one land on both sides makes validation look easier
+    # than unseen patients really are. Test stays untouched.
     all_paths, all_y = train_paths + val_paths, np.concatenate([train_y, val_y])
-    idx_train, idx_val = train_test_split(
-        np.arange(len(all_paths)), test_size=0.1, stratify=all_y, random_state=SEED
-    )
+    groups = [patient_id(p) for p in all_paths]
+    splitter = StratifiedGroupKFold(n_splits=10, shuffle=True, random_state=SEED)
+    idx_train, idx_val = next(splitter.split(np.zeros(len(all_y)), all_y, groups))
 
     print("Loading images...", flush=True)
     images, test_images = load_images(all_paths), load_images(test_paths)
@@ -197,9 +229,12 @@ def main():
     run_info = {
         "gpu": gpu, "torch": torch.__version__, "timm": timm.__version__, "epochs": EPOCHS,
         "train": len(idx_train), "val": len(idx_val), "test": len(test_y),
-        "train_class_counts": counts.tolist(),
+        "train_class_counts": counts.tolist(), "val_class_counts": np.bincount(all_y[idx_val], minlength=2).tolist(),
+        "train_patients": len({groups[i] for i in idx_train}), "val_patients": len({groups[i] for i in idx_val}),
+        "label_smoothing": LABEL_SMOOTHING, "threshold_rule": "Youden's J on the validation split",
     }
-    metrics, predictions, history = {}, {"y_true": test_y.tolist()}, {"run": run_info}
+    metrics, metrics_default, thresholds = {}, {}, {}
+    predictions, history = {"y_true": test_y.tolist()}, {"run": run_info}
 
     for name, (arch, weights_file, lr) in MODELS.items():
         print(f"\n== {name} ({arch}) ==", flush=True)
@@ -207,13 +242,21 @@ def main():
         model, history[name] = train_model(arch, lr, train_loader, val_loader, class_weights, device)
         torch.save({k: v.cpu() for k, v in model.state_dict().items()}, OUT_DIR / weights_file)
 
+        y_val, p_val = predict(model, val_loader, device)
+        thresholds[name] = choose_threshold(y_val, p_val)
+        print(f"  cut-off {thresholds[name]}  val: {compute_metrics(y_val, p_val, thresholds[name])}", flush=True)
+
         y_true, y_prob = predict(model, test_loader, device)
-        metrics[name] = compute_metrics(y_true, y_prob)
+        metrics[name] = {**compute_metrics(y_true, y_prob, thresholds[name]), "threshold": thresholds[name]}
+        metrics_default[name] = compute_metrics(y_true, y_prob)
         predictions[name] = np.round(y_prob, 5).tolist()
-        print(f"  test: {metrics[name]}  ({(time.time() - start) / 60:.1f} min)", flush=True)
+        print(f"  test at cut-off: {metrics[name]}", flush=True)
+        print(f"  test at 0.5:     {metrics_default[name]}  ({(time.time() - start) / 60:.1f} min)", flush=True)
 
         # Write after every model so a crash later on doesn't lose finished work.
+        write_json("thresholds.json", thresholds)
         write_json("metrics.json", metrics)
+        write_json("metrics_at_0.5.json", metrics_default)
         write_json("predictions.json", predictions)
         write_json("history.json", history)
 

@@ -100,6 +100,11 @@ class WebApp:
                 color = "green" if result["label"] == "Normal" else "red"
                 st.markdown(f"Prediction: :{color}[**{result['label']}**]")
                 st.markdown(f"Confidence: {result['confidence']:.1%}")
+                if "pneumonia_probability" in result:
+                    st.caption(
+                        f"Pneumonia probability {result['pneumonia_probability']:.1%}, "
+                        f"cut-off {result['threshold']:.0%}"
+                    )
                 st.markdown(f"Inference time: {result['inference_ms']:.0f} ms")
                 if result.get("heatmap_png"):
                     st.image(
@@ -118,6 +123,12 @@ class WebApp:
             return
         st.subheader("Test-set performance")
         st.caption("ResNet50 is the CNN baseline; ViT-B/16 and Swin-T are the transformer models.")
-        table = pd.DataFrame(metrics).T.rename(columns=METRIC_LABELS)[list(METRIC_LABELS.values())]
+        frame = pd.DataFrame(metrics).T
+        table = frame.rename(columns=METRIC_LABELS)[list(METRIC_LABELS.values())]
         st.dataframe(table.style.format("{:.3f}"), width="stretch")
+        if "threshold" in frame:
+            cutoffs = ", ".join(f"{name} {cut:.2f}" for name, cut in frame["threshold"].dropna().items())
+            st.caption(
+                f"Decision cut-offs for calling pneumonia, chosen on the validation split during training: {cutoffs}."
+            )
         st.bar_chart(table.T, stack=False, height=380)

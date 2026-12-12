@@ -13,7 +13,7 @@ app/main.py              FastAPI backend (POST /predict, GET /health)
 app/streamlit_app.py     Streamlit frontend
 src/                     ImageProcessor, ModelWrapper, ExplainabilityEngine, EvaluationRunner, DisclaimerManager, WebApp
 kaggle/train.py          GPU training script, runs as a Kaggle kernel
-models/                  trained weights (resnet50.pth, vit_b16.pth, swin_t.pth)
+models/                  trained weights (resnet50.pth, vit_b16.pth, swin_t.pth) and thresholds.json
 data/metrics.json        test-set metrics shown in the dashboard
 tests/                   pytest suite
 ```
@@ -39,11 +39,15 @@ Training needs a GPU, so it runs on Kaggle where the
 2. Push and run: `kaggle kernels push -p kaggle`
 3. Check progress: `kaggle kernels status <username>/transxray-training`
 4. Download results: `kaggle kernels output <username>/transxray-training -p kaggle/output`
-5. Copy the three `.pth` files to `models/` and `metrics.json` to `data/`.
+5. Copy the three `.pth` files and `thresholds.json` to `models/`, and `metrics.json` to `data/`.
 
-Training fine-tunes ImageNet weights for 10 epochs per model with a class-weighted loss.
-The official 16-image validation split is merged into train and a stratified 10% is held out instead;
-the 624-image test set is only used for final metrics.
+Training fine-tunes ImageNet weights for 10 epochs per model with a class-weighted loss and
+label smoothing of 0.1. The official 16-image validation split is merged into train and about 10%
+is held out instead, grouped by patient so no patient's X-rays end up on both sides. Each model's
+pneumonia cut-off is chosen on that validation split (the value that maximises sensitivity +
+specificity - 1) and saved to `thresholds.json`; the app uses it instead of a fixed 0.5, falling
+back to 0.5 if the file is missing. The 624-image test set is only used for final metrics, which
+are reported at the chosen cut-off (`metrics.json`) and at 0.5 (`metrics_at_0.5.json`) for comparison.
 
 ## Running
 

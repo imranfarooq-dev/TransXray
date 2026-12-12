@@ -45,5 +45,5 @@ def test_run_evaluation_on_folder(tmp_path, weights_dir):
     model = ModelWrapper("ResNet50", weights_dir).load_model()
     torch.manual_seed(0)
     metrics = runner.run_evaluation(model, runner.dataloader())
-    assert set(metrics) == {"accuracy", "auc_roc", "f1", "sensitivity", "specificity"}
+    assert set(metrics) == {"accuracy", "auc_roc", "f1", "sensitivity", "specificity", "threshold"}
     assert all(0 <= v <= 1 for v in metrics.values())

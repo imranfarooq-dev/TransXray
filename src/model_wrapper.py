@@ -1,4 +1,5 @@
 """Loading and running the three classifiers (FR-2)."""
+import json
 import time
 from pathlib import Path
 from typing import NamedTuple
@@ -17,11 +18,35 @@ MODEL_SPECS = {
 }
 
 
+DEFAULT_THRESHOLD = 0.5
+
+
 class Prediction(NamedTuple):
     label: str
     confidence: float
     inference_ms: float
     class_index: int
+    pneumonia_probability: float
+
+
+def load_threshold(weights_dir, model_name: str) -> float:
+    """Pneumonia cut-off picked on the validation split during training (thresholds.json)."""
+    try:
+        return float(json.loads((Path(weights_dir) / "thresholds.json").read_text())[model_name])
+    except (OSError, KeyError, ValueError, TypeError):
+        return DEFAULT_THRESHOLD
+
+
+def decision_confidence(p: float, threshold: float) -> float:
+    """How far the pneumonia probability sits past the cut-off, scaled to 0.5-1.
+
+    At a 0.5 cut-off this is just the softmax probability of the chosen class. With a
+    tuned cut-off, a probability right on the line reads as 50% rather than, say, 30%
+    for a "Normal" call made at p=0.7 against a cut-off of 0.8.
+    """
+    if p >= threshold:
+        return 1.0 if threshold >= 1 else 0.5 + 0.5 * (p - threshold) / (1 - threshold)
+    return 1.0 if threshold <= 0 else 0.5 + 0.5 * (threshold - p) / threshold
 
 
 def build_model(model_name: str) -> nn.Module:
@@ -36,6 +61,7 @@ class ModelWrapper:
         _, weights_file, self.model_type = MODEL_SPECS[model_name]
         self.model_name = model_name
         self.weights_path = Path(weights_dir) / weights_file
+        self.threshold = load_threshold(weights_dir, model_name)
         self.device = device
         self.model = None
 
@@ -55,5 +81,6 @@ class ModelWrapper:
         with torch.no_grad():
             probs = self.model(tensor.to(self.device)).softmax(dim=1)[0]
         elapsed_ms = (time.perf_counter() - start) * 1000
-        idx = int(probs.argmax())
-        return Prediction(CLASS_NAMES[idx], float(probs[idx]), round(elapsed_ms, 1), idx)
+        p = float(probs[1])
+        idx = int(p >= self.threshold)
+        return Prediction(CLASS_NAMES[idx], decision_confidence(p, self.threshold), round(elapsed_ms, 1), idx, p)

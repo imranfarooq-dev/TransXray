@@ -51,7 +51,7 @@ class EvaluationRunner:
         return DataLoader(_TestSet(split_dir), batch_size=self.batch_size)
 
     @staticmethod
-    def run_evaluation(model, dataloader) -> dict:
+    def run_evaluation(model, dataloader, threshold=0.5) -> dict:
         model.eval()
         labels, probs = [], []
         with torch.no_grad():
@@ -60,7 +60,8 @@ class EvaluationRunner:
                 labels.append(y)
         y_true = torch.cat(labels).numpy()
         y_prob = torch.cat(probs).numpy()
-        return EvaluationRunner.compute_metrics(y_true, (y_prob >= 0.5).astype(int), y_prob)
+        metrics = EvaluationRunner.compute_metrics(y_true, (y_prob >= threshold).astype(int), y_prob)
+        return {**metrics, "threshold": threshold}
 
     @staticmethod
     def compute_metrics(y_true, y_pred, y_prob) -> dict:
@@ -101,7 +102,7 @@ def main():
     metrics = {}
     for name in MODEL_SPECS:
         wrapper = ModelWrapper(name, args.models)
-        metrics[name] = runner.run_evaluation(wrapper.load_model(), loader)
+        metrics[name] = runner.run_evaluation(wrapper.load_model(), loader, wrapper.threshold)
         print(name, metrics[name])
     runner.save_metrics(metrics, args.out)
     print(f"Saved {args.out}")

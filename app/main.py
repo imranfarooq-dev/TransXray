@@ -64,6 +64,8 @@ def explain_model(name, entry, tensor, display_image):
         "model": name,
         "label": pred.label,
         "confidence": round(pred.confidence, 4),
+        "pneumonia_probability": round(pred.pneumonia_probability, 4),
+        "threshold": wrapper.threshold,
         "inference_ms": pred.inference_ms,
         "method": "Attention rollout" if wrapper.model_type == "vit" else "Grad-CAM",
         "heatmap_png": None,
