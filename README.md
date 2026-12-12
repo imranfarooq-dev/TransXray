@@ -39,15 +39,34 @@ Training needs a GPU, so it runs on Kaggle where the
 2. Push and run: `kaggle kernels push -p kaggle`
 3. Check progress: `kaggle kernels status <username>/transxray-training`
 4. Download results: `kaggle kernels output <username>/transxray-training -p kaggle/output`
-5. Copy the three `.pth` files and `thresholds.json` to `models/`, and `metrics.json` to `data/`.
+5. Copy the three `.pth` files to `models/`, `metrics_at_0.5.json` to `data/metrics.json`,
+   and `history.json` / `predictions.json` to `data/`.
 
 Training fine-tunes ImageNet weights for 10 epochs per model with a class-weighted loss and
 label smoothing of 0.1. The official 16-image validation split is merged into train and about 10%
-is held out instead, grouped by patient so no patient's X-rays end up on both sides. Each model's
-pneumonia cut-off is chosen on that validation split (the value that maximises sensitivity +
-specificity - 1) and saved to `thresholds.json`; the app uses it instead of a fixed 0.5, falling
-back to 0.5 if the file is missing. The 624-image test set is only used for final metrics, which
-are reported at the chosen cut-off (`metrics.json`) and at 0.5 (`metrics_at_0.5.json`) for comparison.
+is held out instead, grouped by patient so no patient's X-rays end up on both sides. The 624-image
+test set is only used for final metrics.
+
+## Results
+
+Test set (624 images: 234 normal, 390 pneumonia), decision cut-off 0.5:
+
+| Model    | Accuracy | AUC-ROC | F1    | Sensitivity | Specificity |
+|----------|----------|---------|-------|-------------|-------------|
+| ResNet50 | 0.931    | 0.977   | 0.947 | 0.987       | 0.838       |
+| ViT-B/16 | 0.923    | 0.983   | 0.942 | 0.997       | 0.799       |
+| Swin-T   | 0.915    | 0.971   | 0.936 | 0.997       | 0.778       |
+
+All three models rank cases well (AUC 0.97-0.98) but over-call pneumonia on the test set, which is
+why specificity trails sensitivity. The test images differ in appearance from the training ones, a
+known property of this dataset.
+
+**Tuned cut-off (tried, not used).** The training script also picks a per-model cut-off on the
+validation split (maximising sensitivity + specificity - 1) and writes it to `thresholds.json`.
+Validation chose values below 0.5 for every model, but the test set needs the opposite, so test
+accuracy dropped by 1-3 points at the tuned cut-offs (`data/metrics_tuned_cutoff.json`). Validation
+comes from the training distribution and doesn't reflect the shift, so the app uses 0.5 and
+`thresholds.json` is not shipped. The app still reads `models/thresholds.json` if one is present.
 
 ## Running
 

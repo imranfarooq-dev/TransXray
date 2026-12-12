@@ -1,0 +1,26 @@
+{
+  "ResNet50": {
+    "accuracy": 0.9247,
+    "auc_roc": 0.9773,
+    "f1": 0.9426,
+    "sensitivity": 0.9897,
+    "specificity": 0.8162,
+    "threshold": 0.4151
+  },
+  "ViT-B/16": {
+    "accuracy": 0.8958,
+    "auc_roc": 0.9828,
+    "f1": 0.9229,
+    "sensitivity": 0.9974,
+    "specificity": 0.7265,
+    "threshold": 0.3162
+  },
+  "Swin-T": {
+    "accuracy": 0.8974,
+    "auc_roc": 0.9711,
+    "f1": 0.924,
+    "sensitivity": 0.9974,
+    "specificity": 0.7308,
+    "threshold": 0.3941
+  }
+}
