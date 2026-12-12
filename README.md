@@ -136,7 +136,9 @@ docker compose up --build
 Open http://localhost:8501. The API is also reachable at http://localhost:8000/docs.
 Both ports are bound to localhost only. Stop with `Ctrl+C`, or `docker compose down`.
 
-The image uses CPU-only PyTorch (about 1.5 GB instead of 5+ GB with CUDA).
+The image uses CPU-only PyTorch (about 2.5 GB instead of 5+ GB with CUDA). The first build takes
+several minutes while it downloads PyTorch; on a CPU, one request runs all three models in about 3 s.
+If a local uvicorn or Streamlit is already running on port 8000 or 8501, stop it first.
 
 ## Explainability
 
