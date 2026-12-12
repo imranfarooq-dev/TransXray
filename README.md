@@ -19,6 +19,13 @@ sample/                  70 test-set X-rays for trying the app
 tests/                   pytest suite
 ```
 
+## Screenshots
+
+![Results for a pneumonia X-ray](docs/screenshots/04_results_pneumonia.png)
+
+More in [docs/screenshots](docs/screenshots): disclaimer, upload preview, a normal case, an invalid
+upload, the metrics tab and the API docs.
+
 ## Architecture
 
 ```mermaid
