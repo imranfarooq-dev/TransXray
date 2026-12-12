@@ -76,6 +76,13 @@ All three models rank cases well (AUC 0.97-0.98) but over-call pneumonia on the 
 why specificity trails sensitivity. The test images differ in appearance from the training ones, a
 known property of this dataset.
 
+![ROC curves](docs/figures/roc_curves.png)
+![Confusion matrices](docs/figures/confusion_matrices.png)
+![Training curves](docs/figures/training_curves.png)
+
+The figures are generated from `data/predictions.json` and `data/history.json`; rebuild them after
+retraining with `python scripts/make_figures.py`.
+
 **Tuned cut-off (tried, not used).** The training script also picks a per-model cut-off on the
 validation split (maximising sensitivity + specificity - 1) and writes it to `thresholds.json`.
 Validation chose values below 0.5 for every model, but the test set needs the opposite, so test
