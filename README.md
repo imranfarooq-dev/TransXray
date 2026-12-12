@@ -13,8 +13,9 @@ app/main.py              FastAPI backend (POST /predict, GET /health)
 app/streamlit_app.py     Streamlit frontend
 src/                     ImageProcessor, ModelWrapper, ExplainabilityEngine, EvaluationRunner, DisclaimerManager, WebApp
 kaggle/train.py          GPU training script, runs as a Kaggle kernel
-models/                  trained weights (resnet50.pth, vit_b16.pth, swin_t.pth) and thresholds.json
+models/                  trained weights (resnet50.pth, vit_b16.pth, swin_t.pth), not in git
 data/metrics.json        test-set metrics shown in the dashboard
+sample/                  70 test-set X-rays for trying the app
 tests/                   pytest suite
 ```
 
@@ -29,6 +30,20 @@ pip install -r requirements-dev.txt     # app + tests, linting, Kaggle CLI
 ```
 
 `requirements.txt` alone is enough to run the app; the Docker image uses only that.
+
+## Trained weights
+
+The weights (about 525 MB) are too large for git and are attached to the
+[v1.0 release](https://github.com/imranfarooq-dev/TransXray/releases/tag/v1.0) instead.
+Download them into `models/`:
+
+```
+gh release download v1.0 --repo imranfarooq-dev/TransXray --pattern "*.pth" --dir models
+```
+
+Without the GitHub CLI, download `resnet50.pth`, `vit_b16.pth` and `swin_t.pth` from the release
+page by hand. `SHA256SUMS` on the same page lets you check them (`sha256sum -c SHA256SUMS` from
+inside `models/`).
 
 ## Training (Kaggle GPU)
 
