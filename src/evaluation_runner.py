@@ -41,17 +41,21 @@ class _TestSet(Dataset):
 
 
 class EvaluationRunner:
+    """Evaluates trained models on a held-out split laid out as NORMAL/ and PNEUMONIA/ folders."""
+
     def __init__(self, dataset_path, split="test", batch_size=32):
         self.dataset_path = Path(dataset_path)
         self.split = split
         self.batch_size = batch_size
 
     def dataloader(self) -> DataLoader:
+        """Batches of preprocessed images and labels (0 = Normal, 1 = Pneumonia) from the split."""
         split_dir = self.dataset_path if self.dataset_path.name == self.split else self.dataset_path / self.split
         return DataLoader(_TestSet(split_dir), batch_size=self.batch_size)
 
     @staticmethod
     def run_evaluation(model, dataloader, threshold=0.5) -> dict:
+        """Predict every batch and return the metrics at the given pneumonia cut-off."""
         model.eval()
         labels, probs = [], []
         with torch.no_grad():
@@ -65,6 +69,7 @@ class EvaluationRunner:
 
     @staticmethod
     def compute_metrics(y_true, y_pred, y_prob) -> dict:
+        """Accuracy, AUC-ROC, F1, sensitivity and specificity, with Pneumonia as the positive class."""
         y_true, y_pred = np.asarray(y_true), np.asarray(y_pred)
         tn, fp, fn, tp = confusion_matrix(y_true, y_pred, labels=[0, 1]).ravel()
         return {
@@ -77,6 +82,7 @@ class EvaluationRunner:
 
     @staticmethod
     def save_metrics(metrics: dict, output_path) -> None:
+        """Write metrics as JSON, creating the parent folder if needed."""
         output_path = Path(output_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(json.dumps(metrics, indent=2))
@@ -91,6 +97,7 @@ def load_metrics(path):
 
 
 def main():
+    """Command-line entry point: evaluate all three models and write data/metrics.json."""
     parser = argparse.ArgumentParser(description="Evaluate the trained models on the test set.")
     parser.add_argument("--data", required=True, help="chest_xray directory or its test/ subdirectory")
     parser.add_argument("--models", default=str(ROOT / "models"))

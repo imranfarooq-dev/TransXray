@@ -14,12 +14,16 @@ IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
 
 class ImageValidationError(ValueError):
+    """An upload was rejected; `status_code` is the matching HTTP status (400, 413 or 415)."""
+
     def __init__(self, message, status_code):
         super().__init__(message)
         self.status_code = status_code
 
 
 class ImageProcessor:
+    """Checks uploads and turns them into the tensor all three models expect."""
+
     def __init__(self, target_size=(224, 224), max_size_mb=MAX_SIZE_MB):
         self.target_size = target_size
         self.max_bytes = max_size_mb * 1024 * 1024
@@ -49,6 +53,7 @@ class ImageProcessor:
 
     @staticmethod
     def get_thumbnail(image: Image.Image, max_px: int = 400) -> Image.Image:
+        """Copy scaled down so its longer side is at most `max_px`, keeping the aspect ratio."""
         thumb = image.copy()
         thumb.thumbnail((max_px, max_px))
         return thumb

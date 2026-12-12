@@ -49,12 +49,14 @@ app = FastAPI(title="TransXray API", version="1.0", lifespan=lifespan)
 
 
 def to_base64_png(image) -> str:
+    """Encode a PIL image as base64 PNG text for the JSON response."""
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
     return base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
 def explain_model(name, entry, tensor, display_image):
+    """Prediction plus heatmap for one model, or an error entry if it failed to load."""
     if isinstance(entry, str):
         return {"model": name, "error": entry}
 
@@ -81,12 +83,14 @@ def explain_model(name, entry, tensor, display_image):
 
 @app.get("/health")
 def health():
+    """Service status and which models loaded."""
     return {"status": "ok", "models": {name: not isinstance(entry, str) for name, entry in app.state.models.items()}}
 
 
 # Plain `def` so FastAPI runs the CPU-heavy work in its threadpool instead of blocking the event loop.
 @app.post("/predict")
 def predict(file: UploadFile = File(...)):
+    """Classify one chest X-ray (JPEG/PNG, max 10 MB) with all three models and return their heatmaps."""
     data = file.file.read(processor.max_bytes + 1)
     try:
         image = processor.load_image(data, file.filename)

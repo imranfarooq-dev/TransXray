@@ -10,6 +10,8 @@ BANNER_TEXT = "Research tool only. Not a medical diagnostic device. Predictions 
 
 
 class DisclaimerManager:
+    """Tracks whether the user has acknowledged the research disclaimer in this session."""
+
     KEY = "consent_acknowledged"
 
     def __init__(self, state):
@@ -17,10 +19,13 @@ class DisclaimerManager:
         self.state = state
 
     def acknowledge(self) -> None:
+        """Record that the user clicked "I Acknowledge"."""
         self.state[self.KEY] = True
 
     def is_acknowledged(self) -> bool:
+        """True once the disclaimer has been acknowledged in this session."""
         return bool(self.state.get(self.KEY, False))
 
     def reset(self) -> None:
+        """Require the disclaimer again on the next request."""
         self.state[self.KEY] = False

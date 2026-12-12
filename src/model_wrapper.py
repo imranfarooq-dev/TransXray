@@ -22,6 +22,8 @@ DEFAULT_THRESHOLD = 0.5
 
 
 class Prediction(NamedTuple):
+    """One model's output for one image."""
+
     label: str
     confidence: float
     inference_ms: float
@@ -50,11 +52,14 @@ def decision_confidence(p: float, threshold: float) -> float:
 
 
 def build_model(model_name: str) -> nn.Module:
+    """The model's architecture with a 2-class head and untrained weights."""
     arch = MODEL_SPECS[model_name][0]
     return timm.create_model(arch, pretrained=False, num_classes=len(CLASS_NAMES))
 
 
 class ModelWrapper:
+    """One trained classifier (ResNet50, ViT-B/16 or Swin-T): loads its weights and predicts."""
+
     def __init__(self, model_name: str, weights_dir="models", device="cpu"):
         if model_name not in MODEL_SPECS:
             raise ValueError(f"Unknown model: {model_name}")
@@ -66,6 +71,7 @@ class ModelWrapper:
         self.model = None
 
     def load_model(self) -> nn.Module:
+        """Load the trained weights in eval mode. Raises FileNotFoundError if the .pth file is missing."""
         if not self.weights_path.is_file():
             raise FileNotFoundError("Model weights not found. Please check the models/ directory.")
         model = build_model(self.model_name)
@@ -75,6 +81,7 @@ class ModelWrapper:
         return self.model
 
     def predict(self, tensor: torch.Tensor) -> Prediction:
+        """Classify a preprocessed [1, 3, 224, 224] tensor and time the forward pass."""
         if self.model is None:
             raise RuntimeError(f"{self.model_name} is not loaded.")
         start = time.perf_counter()
