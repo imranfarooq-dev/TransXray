@@ -12,6 +12,8 @@ from PIL import Image
 
 
 class ExplainabilityEngine:
+    """Produces a heatmap for one model's prediction and overlays it on the X-ray."""
+
     def __init__(self, model: nn.Module, model_type: str, colormap: str = "jet", alpha: float = 0.5):
         if model_type not in {"cnn", "vit", "swin"}:
             raise ValueError(f"Unknown model type: {model_type}")
@@ -25,11 +27,13 @@ class ExplainabilityEngine:
                 block.attn.fused_attn = False
 
     def explain(self, tensor: torch.Tensor, class_idx: int) -> np.ndarray:
+        """Heatmap in [0, 1] using the method that suits this model type."""
         if self.model_type == "vit":
             return self.compute_attention_rollout(tensor)
         return self.compute_gradcam(tensor, class_idx)
 
     def compute_gradcam(self, tensor: torch.Tensor, class_idx: int) -> np.ndarray:
+        """Grad-CAM on the last stage (ResNet50 layer4, Swin-T layers[-1]); a 7x7 map in [0, 1]."""
         layer = self.model.layer4 if self.model_type == "cnn" else self.model.layers[-1]
         captured = {}
         handle = layer.register_forward_hook(lambda _m, _i, out: captured.update(act=out))
@@ -52,6 +56,7 @@ class ExplainabilityEngine:
         return _normalize(cam.detach().cpu().numpy())
 
     def compute_attention_rollout(self, tensor: torch.Tensor) -> np.ndarray:
+        """Attention flow from the [CLS] token to each patch across all ViT blocks; a 14x14 map in [0, 1]."""
         attentions = []
         handles = [
             block.attn.attn_drop.register_forward_hook(lambda _m, _i, out: attentions.append(out.detach()))
@@ -79,6 +84,7 @@ class ExplainabilityEngine:
         return _normalize(cls_to_patches.reshape(side, side).numpy())
 
     def overlay_heatmap(self, heatmap: np.ndarray, original_image: Image.Image) -> Image.Image:
+        """Resize the heatmap to the image, colour it and blend it in at `alpha` opacity."""
         size = original_image.size
         resized = np.asarray(Image.fromarray(heatmap.astype(np.float32), mode="F").resize(size, Image.BILINEAR))
         colored = (self.colormap(np.clip(resized, 0, 1))[..., :3] * 255).astype(np.float32)

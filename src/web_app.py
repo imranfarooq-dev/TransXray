@@ -8,6 +8,7 @@ import requests
 import streamlit as st
 
 from src.disclaimer_manager import BANNER_TEXT, DISCLAIMER_TEXT, DisclaimerManager
+from src.image_processor import ImageProcessor, ImageValidationError
 
 API_URL = os.environ.get("TRANSXRAY_API_URL", "http://127.0.0.1:8000")
 REQUEST_TIMEOUT_S = 30
@@ -18,6 +19,8 @@ METRIC_LABELS = {
 
 
 class WebApp:
+    """The Streamlit page: disclaimer, upload, three-column results and the metrics tab."""
+
     title = "TransXray"
 
     def __init__(self, metrics):
@@ -25,6 +28,7 @@ class WebApp:
         self.disclaimer = DisclaimerManager(st.session_state)
 
     def run(self):
+        """Render the whole page for this Streamlit rerun."""
         st.set_page_config(page_title=self.title, layout="wide")
         st.title(self.title)
         st.caption("Chest X-ray classification with ResNet50, ViT-B/16 and Swin-T")
@@ -40,6 +44,7 @@ class WebApp:
             self.render_metrics_tab(self.metrics)
 
     def render_disclaimer(self):
+        """Full disclaimer with the "I Acknowledge" button (FR-6)."""
         st.subheader("Research disclaimer")
         st.write(DISCLAIMER_TEXT)
         if st.button("I Acknowledge", type="primary"):
@@ -47,6 +52,7 @@ class WebApp:
             st.rerun()
 
     def render_upload_panel(self):
+        """Uploader, preview and Classify button, then the results once available (FR-1)."""
         upload = st.file_uploader(
             "Upload a frontal chest X-ray (JPEG/PNG, max 10 MB)", type=["png", "jpg", "jpeg"]
         )
@@ -54,8 +60,16 @@ class WebApp:
             st.session_state.pop("results", None)
             return
 
+        image, error = self.read_upload(upload)
+        if error:
+            st.session_state.pop("results", None)
+            st.error(error)
+            return
+
         left, _ = st.columns([1, 2])
-        left.image(upload, caption=f"Uploaded image: {upload.name}", width=400)
+        left.image(
+            image, caption=f"Uploaded image: {upload.name}", alt="Uploaded chest X-ray", width=400
+        )
 
         if st.button("Classify", type="primary"):
             with st.spinner("Running ResNet50, ViT-B/16 and Swin-T..."):
@@ -66,7 +80,16 @@ class WebApp:
             self.render_results_panel(results)
 
     @staticmethod
+    def read_upload(upload):
+        """Validate with the same rules as the API before previewing, so a bad file shows a message, not a traceback."""
+        try:
+            return ImageProcessor().load_image(upload.getvalue(), upload.name), None
+        except ImageValidationError as exc:
+            return None, str(exc)
+
+    @staticmethod
     def classify(upload):
+        """Send the upload to the API's /predict; the per-model results, or None after showing an error."""
         try:
             response = requests.post(
                 f"{API_URL}/predict",
@@ -88,6 +111,7 @@ class WebApp:
 
     @staticmethod
     def render_results_panel(results):
+        """One column per model with label, confidence, timing and heatmap (FR-4)."""
         st.info(BANNER_TEXT)
         for column, result in zip(st.columns(len(results)), results):
             with column:
@@ -111,6 +135,8 @@ class WebApp:
                         io.BytesIO(base64.b64decode(result["heatmap_png"])),
                         caption=f"{result['method']} heatmap for {result['model']}: red areas influenced "
                                 f"the '{result['label']}' prediction most",
+                        alt=f"{result['method']} heatmap from {result['model']} overlaid on the chest X-ray, "
+                            f"predicted {result['label']}",
                         width="stretch",
                     )
                 else:
@@ -118,6 +144,7 @@ class WebApp:
 
     @staticmethod
     def render_metrics_tab(metrics):
+        """Test-set metrics as a table and grouped bar chart (FR-5)."""
         if not metrics:
             st.error("Metrics unavailable. Run evaluation pipeline first.")
             return

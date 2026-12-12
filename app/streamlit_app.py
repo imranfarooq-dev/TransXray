@@ -14,6 +14,7 @@ from src.web_app import WebApp  # noqa: E402
 
 @st.cache_data
 def get_metrics():
+    """Test-set metrics, read once and cached across reruns."""
     return load_metrics(ROOT / "data" / "metrics.json")
 
 

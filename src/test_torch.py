@@ -1,3 +1,4 @@
+"""Environment check: prints the PyTorch and torchvision versions and the device in use."""
 import torch
 import torchvision
 
