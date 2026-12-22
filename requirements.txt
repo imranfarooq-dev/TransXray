@@ -1,3 +1,5 @@
+# CPU-only torch wheels; the default Linux ones pull in ~3 GB of CUDA libraries.
+--extra-index-url https://download.pytorch.org/whl/cpu
 torch>=2.2
 torchvision>=0.17
 timm>=0.9
@@ -11,3 +13,4 @@ uvicorn>=0.27
 python-multipart
 streamlit>=1.40
 requests
+huggingface_hub
